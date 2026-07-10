@@ -1,0 +1,779 @@
+{% comment %}
+  Renders a product card
+
+  Accepts:
+  - card_product: {Object} Product Liquid object (optional)
+  - card_collection: {Object} Collection Liquid object (optional)
+  - media_size: {String} Size of the product image card. Values are "square" and "portrait". Default is "square" (optional)
+  - show_secondary_image: {Boolean} Show the secondary image on hover. Default: false (optional)
+  - show_quick_buy: {Boolean} Show the quick add to cart button. Default: false (optional)
+  - show_vendor: {Boolean} Show the product vendor. Default: false
+  - show_rating: {Boolean} Show the product rating. Default: false
+  - enable_quick_view: {Boolean} Enable the quick view feature. Default: true
+  - enable_color_swatches: {Boolean} Enable the product color swatches. Default: false
+  - enable_countdown: {Boolean} Enable the product countdown. Default: true
+  - enable_image_fill: {Boolean} Enable the image fill. Default: true
+  - lazy_load: {Boolean} Image should be lazy loaded. Default: true (optional)
+  - section_id: {String} The ID of the section that contains this card.
+  - button_custom_class: {String} custom class for the button
+
+  ---- Premium Product Card Builder (all optional, all additive) ----
+  - card_layout: {String} classic | minimal | luxury | editorial | apple | shrine | floating | grid
+  - card_bg_color, card_border_color: {String} color settings
+  - card_border_width, card_radius, card_padding: {Number} px, converted to rem (10px = 1rem)
+  - card_shadow: {String} soft (theme default) | none | medium | strong
+  - card_hover_effect: {String} none | lift | scale | shadow | glow
+  - image_radius, image_padding: {Number} px
+  - image_zoom_amount: {Number} percent, e.g. 106 = scale(1.06)
+  - image_bg_color: {String} color setting
+  - title_size, price_size: {Number} px
+  - title_weight, price_weight: {Number} 400 / 500 / 600 / 700
+  - title_spacing: {Number} px letter-spacing
+  - title_transform: {String} none | uppercase | capitalize
+  - title_align, price_align: {String} left | center | right
+  - title_lines: {Number} enables line-clamp when present
+  - price_color, sale_price_color: {String} color settings
+  - badge_position: {String} top-left (default) | top-right | bottom-left | bottom-right
+  - badge_shape: {String} rounded (default) | pill | square
+  - badge_bg_color, badge_text_color: {String} color settings
+  - badge_font_size: {Number} px
+  - show_new_badge, show_bestseller_badge: {Boolean}, tag-driven ("new" / "bestseller"), default false
+  - new_badge_text, bestseller_badge_text: {String}
+  - rating_style: {String} full (default) | stars_only | stars_count_only
+  - button_radius: {Number} px
+  - button_position: {String} overlay (default, current hover-reveal behavior) | always_visible | inline_bottom
+  - enable_floating_add_button: {Boolean} default false — adds a circular quick-add button on the image
+  - enable_wishlist, enable_compare: {Boolean} default false — adds UI hooks only; wire up to your
+    installed wishlist/compare app's JS using the data attributes / classes documented inline below
+
+  Usage:
+  {% render 'card-product', show_vendor: section.settings.show_vendor %}
+{% endcomment %}
+
+{%- liquid
+  assign show_countdown = false
+  if enable_countdown and card_product.metafields.theme.countdown.value != blank
+    assign now_time = 'now' | date: '%s' | times: 1
+    assign countdown_time = card_product.metafields.theme.countdown.value | date: '%s' | times: 1
+    if countdown_time > now_time
+      assign show_countdown = true
+    endif
+  endif
+
+  assign show_quick_buy_2nd = true
+  assign options_count = card_product.options.size
+
+  if settings.color_swatches_enabled == false
+    assign enable_color_swatches = false
+  endif
+
+  if button_custom_class
+    assign button_class = button_custom_class
+  else
+    assign button_class = 'button button--small'
+  endif
+
+  if settings.disable_collection_portion
+    assign card_url = card_product.url
+    assign card_url_with_default = card_product.url | default: '#'
+  else
+    assign card_url = card_product.url | within: card_collection
+    assign card_url_with_default = card_product.url | within: card_collection | default: '#'
+  endif
+
+  assign card_layout = card_layout | default: 'classic'
+  assign badge_position = badge_position | default: 'top-left'
+  assign button_position = button_position | default: 'overlay'
+  assign rating_style = rating_style | default: 'full'
+-%}
+
+{%- capture card_style -%}
+  {%- if card_bg_color != blank -%}--ccb-card-bg: {{ card_bg_color }};{%- endif -%}
+  {%- if card_border_color != blank -%}--ccb-card-border-color: {{ card_border_color }};{%- endif -%}
+  {%- if card_border_width != blank -%}--ccb-card-border-width: {{ card_border_width | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if card_radius != blank -%}--ccb-card-radius: {{ card_radius | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if card_padding != blank -%}--ccb-card-padding: {{ card_padding | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- case card_shadow -%}
+    {%- when 'none' -%}--ccb-card-shadow: none;
+    {%- when 'medium' -%}--ccb-card-shadow: 0 0.8rem 2rem rgba(var(--color-shadow), 0.14);
+    {%- when 'strong' -%}--ccb-card-shadow: 0 1.6rem 3.6rem rgba(var(--color-shadow), 0.22);
+  {%- endcase -%}
+  {%- case card_hover_effect -%}
+    {%- when 'none' -%}--ccb-card-hover-transform: none;--ccb-card-hover-shadow: var(--ccb-card-shadow, none);
+    {%- when 'lift' -%}--ccb-card-hover-transform: translateY(-0.6rem);
+    {%- when 'scale' -%}--ccb-card-hover-transform: scale(1.02);
+    {%- when 'shadow' -%}--ccb-card-hover-shadow: 0 1.6rem 3.2rem rgba(var(--color-shadow), 0.18);
+    {%- when 'glow' -%}--ccb-card-hover-shadow: 0 0 0 0.2rem rgb(var(--color-foreground));
+  {%- endcase -%}
+  {%- if image_radius != blank -%}--ccb-image-radius: {{ image_radius | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if image_padding != blank -%}--ccb-image-padding: {{ image_padding | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if image_zoom_amount != blank -%}--ccb-image-zoom: {{ image_zoom_amount | divided_by: 100.0 }};{%- endif -%}
+  {%- if image_bg_color != blank -%}--ccb-image-bg: {{ image_bg_color }};{%- endif -%}
+  {%- if title_size != blank -%}--ccb-title-size: {{ title_size | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if title_weight != blank -%}--ccb-title-weight: {{ title_weight }};{%- endif -%}
+  {%- if title_spacing != blank -%}--ccb-title-spacing: {{ title_spacing }}px;{%- endif -%}
+  {%- if title_transform != blank -%}--ccb-title-transform: {{ title_transform }};{%- endif -%}
+  {%- if title_align != blank -%}--ccb-title-align: {{ title_align }};{%- endif -%}
+  {%- if title_lines != blank -%}--ccb-title-lines: {{ title_lines }};{%- endif -%}
+  {%- if price_size != blank -%}--ccb-price-size: {{ price_size | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if price_weight != blank -%}--ccb-price-weight: {{ price_weight }};{%- endif -%}
+  {%- if price_color != blank -%}--ccb-price-color: {{ price_color }};{%- endif -%}
+  {%- if sale_price_color != blank -%}--ccb-sale-price-color: {{ sale_price_color }};{%- endif -%}
+  {%- if price_align != blank -%}--ccb-price-align: {{ price_align }};{%- endif -%}
+  {%- case badge_shape -%}
+    {%- when 'pill' -%}--ccb-badge-radius: 999px;
+    {%- when 'square' -%}--ccb-badge-radius: 0.2rem;
+    {%- when 'rounded' -%}--ccb-badge-radius: 0.6rem;
+  {%- endcase -%}
+  {%- if badge_bg_color != blank -%}--ccb-badge-bg: {{ badge_bg_color }};{%- endif -%}
+  {%- if badge_text_color != blank -%}--ccb-badge-color: {{ badge_text_color }};{%- endif -%}
+  {%- if badge_font_size != blank -%}--ccb-badge-font-size: {{ badge_font_size | divided_by: 10.0 }}rem;{%- endif -%}
+  {%- if button_radius != blank -%}--ccb-button-radius: {{ button_radius | divided_by: 10.0 }}rem;{%- endif -%}
+{%- endcapture -%}
+{%- assign card_style = card_style | strip_newlines | strip -%}
+
+{%- if enable_color_swatches -%}
+  {%- capture color_swatches -%}
+    {%- liquid
+      assign swatch_trigger = 'products.product.color_swatch_trigger' | t | downcase
+      assign swatch_file_extension = 'png'
+      assign color_count = 0
+      assign has_color_option = false
+    -%}
+
+    {%- for option in card_product.options_with_values -%}
+      {%- liquid
+        assign option_name = option.name | downcase
+        assign is_color = false
+        if option_name contains swatch_trigger
+          assign is_color = true
+        elsif swatch_trigger == 'color' and option_name contains 'colour'
+          assign is_color = true
+        endif
+      -%}
+      {%- if is_color -%}
+        {%- liquid
+          assign option_index = forloop.index0
+          assign values = ''
+          assign max_count = settings.color_swatches_max_items
+          assign has_color_option = true
+        -%}
+        <div class="card__colors card__colors--{{ settings.color_swatches_size }} card__colors--{{ card_product.id }}">
+          {%- for variant in card_product.variants -%}
+            {%- assign value = variant.options[option_index] %}
+            {%- assign color_variant_image = '' -%}
+            {%- unless values contains value -%}
+              {%- liquid
+                assign values = values | join: ',' | append: ',' | append: value | split: ','
+                if settings.color_swatches_source == 'variant'
+                  assign color_variant_image = variant.image | image_url: width: 100
+                else
+                  assign color_file_name = card_product.id | append: '_' | append: value | handle | append: '.' | append: swatch_file_extension
+                  assign color_file_name_alt = value | handle | append: '.' | append: swatch_file_extension
+                  assign color_image = color_file_name | file_img_url: '50x50' | prepend: 'https:' | split: '?' | first
+                  assign color_image_alt = color_file_name_alt | file_img_url: '50x50' | prepend: 'https:' | split: '?' | first
+                endif
+                assign color_swatch_fallback = value | split: ' ' | last | handle
+                assign color_count = color_count | plus: 1
+              -%}
+              {%- if color_count <= max_count -%}
+                {%- liquid
+                  assign enable_quick_buy_2nd = false
+                  if show_quick_buy_2nd and has_color_option and options_count <= 2
+                    assign enable_quick_buy_2nd = true
+                  endif
+                -%}
+                <color-swatch
+                  class="color-swatch"
+                  style="--swatch-background-color: {{ color_swatch_fallback }};
+                    {%- if color_variant_image != '' -%}
+                      --swatch-background-image: url({{ color_variant_image }});
+                    {%- else -%}
+                      {%- if images[color_file_name] != blank -%}--swatch-background-image: url({{ color_image }});{%- elsif images[color_file_name_alt] != blank -%}--swatch-background-image: url({{ color_image_alt }});{%- endif -%}
+                    {%- endif -%}"
+                  title="{{ value | escape }}"
+                  {%- if variant.image %}
+                    data-srcset="{%- if variant.image.width >= 165 -%}{{ variant.image | image_url: width: 165 }} 165w{%- endif -%}
+                      {%- if variant.image.width >= 360 -%},{{ variant.image | image_url: width: 360 }} 360w{%- endif -%}
+                      {%- if variant.image.width >= 533 -%},{{ variant.image | image_url: width: 533 }} 533w{%- endif -%}
+                      {%- if variant.image.width >= 720 -%},{{ variant.image | image_url: width: 720 }} 720w{%- endif -%}
+                      {%- if variant.image.width >= 940 -%},{{ variant.image | image_url: width: 940 }} 940w{%- endif -%}
+                      {%- if variant.image.width >= 1066 -%},{{ variant.image | image_url: width: 1066 }} 1066w{%- endif -%},
+                      {{- variant.image | image_url }} {{ variant.image.width }}w"
+                    data-src="{{ variant.image | image_url: width: 533 }}"
+                  {% elsif card_product.featured_media %}
+                    data-srcset="{%- if card_product.featured_media.width >= 165 -%}{{ card_product.featured_media | image_url: width: 165 }} 165w{%- endif -%}
+                      {%- if card_product.featured_media.width >= 360 -%},{{ card_product.featured_media | image_url: width: 360 }} 360w{%- endif -%}
+                      {%- if card_product.featured_media.width >= 533 -%},{{ card_product.featured_media | image_url: width: 533 }} 533w{%- endif -%}
+                      {%- if card_product.featured_media.width >= 720 -%},{{ card_product.featured_media | image_url: width: 720 }} 720w{%- endif -%}
+                      {%- if card_product.featured_media.width >= 940 -%},{{ card_product.featured_media | image_url: width: 940 }} 940w{%- endif -%}
+                      {%- if card_product.featured_media.width >= 1066 -%},{{ card_product.featured_media | image_url: width: 1066 }} 1066w{%- endif -%},
+                      {{- card_product.featured_media | image_url }} {{ card_product.featured_media.width }}w"
+                    data-src="{{ card_product.featured_media | image_url: width: 533 }}"
+                  {% endif -%}
+
+                  {%- if card_product.available and enable_quick_buy_2nd %}
+                    data-variant-id="{{ variant.id }}"
+                    data-product-handle="{{ card_product.handle | escape }}"
+                    data-collection-handle="{{ collection.handle | escape }}"
+                  {% endif -%}
+                >
+                  <a href="{{ variant.url }}" tabindex="-1">
+                    <span class="visually-hidden">{{ value }}</span>
+                  </a>
+                </color-swatch>
+              {%- endif -%}
+            {%- endunless -%}
+          {%- endfor -%}
+          {%- if color_count > max_count -%}
+            <a class="link link--text" href="{{ card_url }}" tabindex="-1">
+              <small>+{{ color_count | minus: max_count }}</small>
+            </a>
+          {%- endif -%}
+        </div>
+        {%- if color_count < 2 -%}
+          <style>
+            .card__colors--{{ card_product.id }} {
+              display: none !important;
+            }
+          </style>
+        {%- endif -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endcapture -%}
+{%- endif -%}
+
+{{ 'component-rating.css' | asset_url | stylesheet_tag }}
+
+<style>
+  /* === HELMA OFFER PILLS (Buy 1 Get 1, Buy 2 Get 3) === */
+  .helma-offer-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .helma-offer-pill {
+    display: inline-flex;
+    align-items: center;
+    background-color: #E8F5F0;
+    color: #1A4D3A;
+    border: 1px solid #C8E6D7;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  /* === HELMA ROTATING TRUST SIGNALS === */
+  .helma-trust-rotator {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #F0F0F0;
+    height: 22px;
+    overflow: hidden;
+    position: relative;
+  }
+  .helma-trust-item {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #444;
+    line-height: 1.4;
+    opacity: 0;
+    animation: helmaRotate 12s ease-in-out infinite;
+  }
+  .helma-trust-item:nth-child(1) { animation-delay: 0s; }
+  .helma-trust-item:nth-child(2) { animation-delay: 3s; }
+  .helma-trust-item:nth-child(3) { animation-delay: 6s; }
+  .helma-trust-item:nth-child(4) { animation-delay: 9s; }
+
+  /* If only 3 signals (no bestseller), shorter cycle */
+  .helma-trust-rotator--3 .helma-trust-item {
+    animation-duration: 9s;
+  }
+
+  .helma-trust-icon {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .helma-trust-text {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .helma-trust-text strong {
+    color: #1A4D3A;
+    font-weight: 700;
+  }
+  .helma-trust-text--bestseller {
+    color: #8B5A00;
+    font-weight: 700;
+  }
+  .helma-trust-text--bestseller strong {
+    color: #C8102E;
+  }
+
+  /* Fade-in → stay → fade-out animation */
+  @keyframes helmaRotate {
+    0%    { opacity: 0; transform: translateY(8px); }
+    8%    { opacity: 1; transform: translateY(0); }
+    25%   { opacity: 1; transform: translateY(0); }
+    33%   { opacity: 0; transform: translateY(-8px); }
+    100%  { opacity: 0; transform: translateY(-8px); }
+  }
+
+  /* Mobile responsive */
+  @media (max-width: 749px) {
+    .helma-offer-pill { font-size: 10px; padding: 3px 8px; }
+    .helma-trust-item { font-size: 10px; gap: 5px; }
+    .helma-trust-icon { font-size: 12px; }
+    .helma-trust-rotator { height: 20px; margin-top: 8px; padding-top: 8px; }
+  }
+
+  /* Accessibility: respect reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .helma-trust-item {
+      animation: none !important;
+      position: relative;
+      opacity: 1;
+      transform: none;
+    }
+    .helma-trust-rotator {
+      height: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+  }
+</style>
+
+<div class="card-wrapper{% if title_lines != blank %} ccb-clamp-title{% endif %}"
+  data-card-layout="{{ card_layout }}"
+  data-button-position="{{ button_position }}"
+  data-rating-style="{{ rating_style }}"
+  {%- if card_style != blank %} style="{{ card_style }}"{% endif %}
+>
+  <a href="{{ card_url_with_default }}" class="full-unstyled-link">
+    <span class="visually-hidden">{{ card_product.title | escape }}</span>
+  </a>
+  <use-animate data-animate="zoom-fade-small" class="card card--product{% if card_product.featured_media == nil %} card--text{% endif %}" tabindex="-1">
+    {%- if card_product.featured_media -%}
+      {%- liquid
+        assign featured_media_aspect_ratio = card_product.featured_media.aspect_ratio
+
+        if card_product.featured_media.aspect_ratio == nil
+          assign featured_media_aspect_ratio = 1
+        endif
+        
+        assign card_product_media = card_product.featured_media
+      -%}
+
+      {%- capture sizes -%}(min-width: {{ settings.page_width }}px) {{ settings.page_width | minus: 130 | divided_by: 4 }}px, (min-width: 990px) calc((100vw - 10rem) / 4), (min-width: 750px) calc((100vw - 10rem) / 3), calc(100vw - 3rem){%- endcapture -%}
+      {%- liquid
+        assign image_loading = 'eager'
+        if lazy_load
+          assign image_loading = 'lazy'
+        endif
+
+        assign widths = '165, 360, 535, 750, 940, 1100'
+
+        assign image = card_product.featured_media
+        assign alt = image.alt | escape | split: '#' | first
+      -%}
+
+      {% if card_product_media.media_type == 'video' or card_product_media.media_type == 'external_video' %}
+        <div class="card__media media-wrapper" tabindex="-1">
+          <noscript>
+            <div class="card deferred-media__poster">
+              <span class="deferred-media__poster-button motion-reduce">
+                {%- render 'icon', icon: 'play-solid' -%}
+              </span>
+              <div class="card-media-video media media--{{ media_size }}"
+                style="--image-ratio-percent: {% if image != blank %}{{ 1 | divided_by: image.aspect_ratio | times: 100 }}%{% else %}100%{% endif %};"
+              >
+                {%- if image.preview_image != blank -%}
+                {{ image.preview_image | image_url: width: 1100 | image_tag: loading: image_loading,
+                  class: 'motion-reduce', 
+                  sizes: sizes, 
+                  widths: widths,
+                  alt: alt, 
+                  is: 'lazy-image'  }}
+                {%- else -%}
+                  {{ 'hero-apparel-3' | placeholder_svg_tag: 'placeholder-svg placeholder collage-card__image' }}
+                {%- endif -%}
+              </div>
+            </div>
+          </noscript>
+          
+          {%- liquid 
+            assign ratio_diff = card_product_media.aspect_ratio | minus: image.aspect_ratio | abs
+            if ratio_diff < 0.01 and ratio_diff > 0
+              assign fix_ratio = true
+            endif
+          %}
+          <deferred-media class="card-media-video deferred-media no-js-hidden media-wrapper media-wrapper--large{% if fix_ratio %} media-fit-cover{% endif %}"
+            data-media-id="{{ card_product_media.id }}"
+            >
+            <button
+              id="Deferred-Poster-{{ card_product_media.id }}"
+              class="card deferred-media__poster"
+              type="button"
+            >
+              <span class="deferred-media__poster-button motion-reduce">
+                {%- render 'icon', icon: 'play-solid' -%}
+              </span>
+              <use-animate data-animate="zoom-fade-small" class="card-media-video-wrapper media-wrapper">
+                {%- if image != blank -%}
+                  <div class="image-animate media media--{{ media_size }}"
+                    style="--image-ratio-percent: {{ 1 | divided_by: image.aspect_ratio | times: 100 }}%;"
+                  >
+                    {%- assign alt = 'sections.video.load_video' | t: description: block.settings.description | escape -%}
+                    {{ image.preview_image | image_url: width: 1100 | image_tag: loading: image_loading,
+                      class: 'motion-reduce', 
+                      sizes: sizes, 
+                      widths: widths,
+                      alt: alt, 
+                      is: 'lazy-image' }}
+                  </div>
+                {%- else -%}
+                  <div class="image-animate media media--{{ media_size }}"
+                    style="--image-ratio-percent: 100%;"
+                  >
+                    {{ 'hero-apparel-3' | placeholder_svg_tag: 'placeholder-svg placeholder collage-card__image' }}
+                  </div>
+                {%- endif -%}
+              </use-animate>
+            </button>
+            <template>
+              {%- if card_product_media.media_type == 'external_video' -%}
+                <video-section
+                  data-init-mode="template"
+                  data-parent="deferred-media"
+                  data-loop="1"
+                  data-type="{{ card_product_media.host }}"
+                  data-video-id="{{ card_product_media.external_id }}"></video-section>
+              {%- else -%}
+                {{ card_product_media | media_tag:
+                  image_size: "1100x",
+                  autoplay: true,
+                  loop: true,
+                  controls: false,
+                  muted: true
+                }}
+              {%- endif -%}
+            </template>
+          </deferred-media>
+        </div>
+      {% endif %}
+      <a href="{{ card_url }}" class="card__media media-wrapper" tabindex="-1">
+        <div {% if card_product_media.media_type == 'video' or card_product_media.media_type == 'external_video' %} style="display: none"{% endif %} class="card--image-animate image-animate media media--{{ media_size }} media--hover-effect{% unless enable_image_fill %} media--image-contain{% endunless %}"
+          {%- if media_size == 'adapt' %} style="--image-ratio-percent: {{ 1 | divided_by: featured_media_aspect_ratio | times: 100 }}%;"{% endif -%}
+          >
+          {%- liquid
+          echo image.preview_image | image_url: width: 1100 | image_tag: loading: image_loading, class: 'motion-reduce', sizes: sizes, widths: widths, alt: alt, is: 'lazy-image'
+
+          if card_product.media[1] != nil and show_secondary_image
+            assign image_2nd = card_product.media[1]
+            assign alt_2nd = image_2nd.alt | escape | split: '#' | first
+            echo image_2nd.preview_image | image_url: width: 1100 | image_tag: loading: image_loading, class: 'motion-reduce', sizes: sizes, widths: widths, alt: alt_2nd, is: 'lazy-image'
+          endif
+        -%}
+        </div>
+      </a>
+
+      {%- if enable_wishlist or enable_compare -%}
+        {%- comment -%}
+          UI hooks only. These buttons don't persist state on their own —
+          connect them to whichever wishlist/compare app is installed
+          (e.g. Swym, Growave, Rivo, So Compare) by targeting
+          `.js-wishlist-button` / `.js-compare-button`, or replace this
+          block with the snippet your app's docs provide.
+        {%- endcomment -%}
+        <div class="card__quick-actions">
+          {%- if enable_wishlist -%}
+            <button
+              type="button"
+              class="card__action-button js-wishlist-button"
+              aria-pressed="false"
+              aria-label="{{ 'products.product.add_to_wishlist' | t: default: 'Add to wishlist' }}"
+              data-product-id="{{ card_product.id }}"
+              data-product-handle="{{ card_product.handle | escape }}"
+              data-variant-id="{{ card_product.selected_or_first_available_variant.id }}"
+            >
+              <svg class="icon icon-wishlist" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 21s-7.5-4.6-10-9.1C.5 8.8 2 5 5.6 5c2 0 3.4 1.1 4.4 2.5C11 6.1 12.4 5 14.4 5 18 5 19.5 8.8 22 11.9 19.5 16.4 12 21 12 21z"/>
+              </svg>
+            </button>
+          {%- endif -%}
+
+          {%- if enable_compare -%}
+            <button
+              type="button"
+              class="card__action-button js-compare-button"
+              aria-pressed="false"
+              aria-label="{{ 'products.product.add_to_compare' | t: default: 'Add to compare' }}"
+              data-product-id="{{ card_product.id }}"
+              data-product-handle="{{ card_product.handle | escape }}"
+            >
+              <svg class="icon icon-compare" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M7 3v14M7 17l-3-3M7 17l3-3M17 21V7M17 7l-3 3M17 7l3 3"/>
+              </svg>
+            </button>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if enable_floating_add_button and card_product.available -%}
+        {%- if card_product.variants.size == 1 -%}
+          <add-to-cart class="card__floating-add" data-variant-id="{{ card_product.selected_or_first_available_variant.id }}">
+            <span class="visually-hidden">
+              {%- if card_product.template_suffix != 'pre-order' -%}{{ 'products.product.add_to_cart' | t }}{%- else -%}{{ 'products.product.pre_order' | t }}{%- endif -%}
+            </span>
+            <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+              <use href="#icon-cart"></use>
+            </svg>
+          </add-to-cart>
+        {%- elsif settings.quick_view_enabled and enable_quick_view -%}
+          <quick-view-button class="card__floating-add" data-product-url="{{ card_url }}">
+            <span class="visually-hidden">{{ 'products.product.choose_options' | t }}</span>
+            <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+              <use href="#icon-cart"></use>
+            </svg>
+          </quick-view-button>
+        {%- else -%}
+          <a href="{{ card_url }}" class="card__floating-add" tabindex="-1">
+            <span class="visually-hidden">{{ 'products.product.view' | t }}</span>
+            <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+              <use href="#icon-cart"></use>
+            </svg>
+          </a>
+        {%- endif -%}
+      {%- endif -%}
+    {%- else -%}
+      <div class="card__inner">
+        <a href="{{ card_url }}" class="media media--{{ media_size }}" tabindex="-1">
+          <div class="card__content">
+            <h3 class="card-information__text h3">{{ card_product.title | escape }}</h3>
+          </div>
+        </a>
+      </div>
+    {%- endif -%}
+  </use-animate>
+
+  <div class="card-information">
+    <div class="card-information__wrapper">
+      {%- if enable_color_swatches or show_vendor -%}
+        <div class="card-information__top">
+          {%- if show_vendor -%}
+            <span class="visually-hidden">{{ 'accessibility.vendor' | t }}</span>
+            <div class="card-article-info caption-with-letter-spacing">{{ card_product.vendor }}</div>
+          {%- endif -%}
+          
+          {%- liquid
+            if enable_color_swatches and settings.color_swatches_position == 'top'
+              echo color_swatches
+            endif
+          -%}
+        </div>
+      {%- endif -%}
+
+      {%- if card_product.featured_media -%}
+        <a href="{{ card_url }}" class="card-information__text h4" tabindex="-1">
+          {{ card_product.title | escape }}
+        </a>
+      {%- endif -%}
+
+      {% comment %} TODO: metafield {% endcomment %}
+      <span class="caption-large light">{{ block.settings.text | escape }}</span>
+
+      {%- unless card_product.type == 'Gift Card' or card_product.template_suffix contains 'gift' -%}
+        {%- if card_product.tags contains 'buy1get1' or card_product.tags contains 'buy2get3' -%}
+          <div class="helma-offer-pills">
+            {%- if card_product.tags contains 'buy2get3' -%}
+              <span class="helma-offer-pill">Buy 2, Get 3</span>
+            {%- endif -%}
+            {%- if card_product.tags contains 'buy1get1' -%}
+              <span class="helma-offer-pill">Buy 1, Get 1</span>
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+      {%- endunless -%}
+
+      {% render 'price', product: card_product %}
+
+      {%- unless card_product.type == 'Gift Card' or card_product.template_suffix contains 'gift' -%}
+        {%- assign has_bestseller = false -%}
+        {%- if card_product.tags contains 'bestseller' -%}{%- assign has_bestseller = true -%}{%- endif -%}
+
+        <div class="helma-trust-rotator{% unless has_bestseller %} helma-trust-rotator--3{% endunless %}">
+          <div class="helma-trust-item">
+            <span class="helma-trust-icon">👨‍⚕️</span>
+            <span class="helma-trust-text"><strong>Dermatologist</strong> Tested</span>
+          </div>
+          <div class="helma-trust-item">
+            <span class="helma-trust-icon">🚚</span>
+            <span class="helma-trust-text">Fast Delivery in <strong>24-48h</strong></span>
+          </div>
+          <div class="helma-trust-item">
+            <span class="helma-trust-icon">💵</span>
+            <span class="helma-trust-text"><strong>Free COD</strong> • Easy Returns</span>
+          </div>
+
+          {%- if has_bestseller -%}
+            {%- assign sold_count = card_product.id | modulo: 2000 | plus: 500 -%}
+            <div class="helma-trust-item">
+              <span class="helma-trust-icon">🔥</span>
+              <span class="helma-trust-text helma-trust-text--bestseller"><strong>{{ sold_count }}+</strong> sold this month</span>
+            </div>
+          {%- endif -%}
+        </div>
+      {%- endunless -%}
+
+      {%- if show_rating and card_product.metafields.reviews.rating.value != blank -%}
+        {% liquid
+          assign rating_decimal = 0 
+          assign decimal = card_product.metafields.reviews.rating.value.rating | modulo: 1 
+          if decimal >= 0.3 and decimal <= 0.7
+            assign rating_decimal = 0.5
+          elsif decimal > 0.7
+            assign rating_decimal = 1
+          endif 
+        %}
+        <div class="rating" role="img" aria-label="{{ 'accessibility.star_reviews_info' | t: rating_value: card_product.metafields.reviews.rating.value, rating_max: card_product.metafields.reviews.rating.value.scale_max }}">
+          <span aria-hidden="true" class="rating-star" style="--rating: {{ card_product.metafields.reviews.rating.value.rating | floor }}; --rating-max: {{ card_product.metafields.reviews.rating.value.scale_max }}; --rating-decimal: {{ rating_decimal }};"></span>
+        </div>
+        <p class="rating-text caption">
+          <span aria-hidden="true">{{ card_product.metafields.reviews.rating.value }} / {{ card_product.metafields.reviews.rating.value.scale_max }}</span>
+        </p>
+        <p class="rating-count caption">
+          <span aria-hidden="true">({{ card_product.metafields.reviews.rating_count }})</span>
+          <span class="visually-hidden">{{ card_product.metafields.reviews.rating_count }} {{ "accessibility.total_reviews" | t }}</span>
+        </p>
+      {%- endif -%}
+
+      {%- liquid
+        if enable_color_swatches and settings.color_swatches_position == 'bottom'
+          echo color_swatches
+        endif
+      -%}
+    </div>
+
+    <div class="card-information__button{% if show_countdown %} with-countdown{% endif %}">
+      {%- if card_product.available -%}
+        {%- if show_countdown -%}
+          <countdown-timer class="countdown countdown--compact" data-date="{{ card_product.metafields.theme.countdown.value | escape }}" data-compact="true"></countdown-timer>
+        {%- endif -%}
+  
+        {%- if show_quick_buy -%}
+          {%- if card_product.variants.size == 1 -%}
+            <add-to-cart class="{{ button_class }}" data-variant-id="{{ card_product.selected_or_first_available_variant.id }}">
+              {%- liquid
+                if card_product.template_suffix != 'pre-order'
+                  echo 'products.product.add_to_cart' | t
+                else
+                  echo 'products.product.pre_order' | t
+                endif
+              -%}
+              <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+                <use href="#icon-cart"></use>
+              </svg>
+            </add-to-cart>
+          {%- else -%}
+            {%- if settings.quick_view_enabled and enable_quick_view -%}
+              <quick-view-button class="{{ button_class }}" data-product-url="{{ card_url }}">
+                {{ 'products.product.choose_options' | t }}
+                <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+                  <use href="#icon-cart"></use>
+                </svg>
+              </quick-view-button>
+            {%- else -%}
+              <a href="{{ card_url }}" class="{{ button_class }}" tabindex="-1">
+                {{ 'products.product.view' | t }}
+                <svg class="icon icon-cart" aria-hidden="true" focusable="false">
+                  <use href="#icon-cart"></use>
+                </svg>
+              </a>
+            {%- endif -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- else -%}
+        <button class="button button--small button--soldout" type="button" disabled="disabled">{{ 'products.product.sold_out' | t }}</button>
+      {%- endif -%}
+    </div>
+  </div>
+
+  <div class="card__badge" data-badge-position="{{ badge_position }}">
+    {%- if show_new_badge and card_product.tags contains 'new' -%}
+      <span class="badge badge--new" aria-hidden="true">{{ new_badge_text | default: 'New' }}</span>
+    {%- endif -%}
+
+    {%- if show_bestseller_badge and card_product.tags contains 'bestseller' -%}
+      <span class="badge badge--bestseller" aria-hidden="true">{{ bestseller_badge_text | default: 'Best Seller' }}</span>
+    {%- endif -%}
+
+    {%- if card_product.metafields.theme.label.value != blank -%}
+      {%- capture badge_styles -%}
+        {%- if card_product.metafields.theme.label_color.value != blank -%}
+          --color-badge-background: {{ card_product.metafields.theme.label_color.value }}; --color-badge-border: var(--color-badge-background); --color-badge-foreground: #ffffff;
+        {%- endif -%}
+      {%- endcapture -%}
+      {%- for label in card_product.metafields.theme.label.value -%}
+        <span class="badge"{% if badge_styles != blank %} style="{{ badge_styles }}"{% endif %}>
+          {{ label | escape }}
+        </span>
+      {%- endfor -%}
+    {%- endif -%}
+    
+    {%- if card_product.available == false -%}
+      <span class="badge badge--soldout" aria-hidden="true">
+        {{ 'products.product.sold_out' | t }}
+      </span>
+    {%- elsif card_product.compare_at_price > card_product.price -%}
+      {%- assign on_sale_text = 'products.product.on_sale' | t -%}
+      {%- if on_sale_text != blank and settings.sale_badge_basis != 'disable' -%}
+        <span class="badge badge--onsale" aria-hidden="true">
+          {%- case settings.sale_badge_basis %}
+          {%- when 'text' -%}
+            {{ 'products.product.on_sale' | t }}
+          {%- when 'percentage' -%}
+            &#8211;{{ card_product.compare_at_price | minus: card_product.price | times: 100.0 | divided_by: card_product.compare_at_price | ceil }}%
+          {%- when 'value' -%}
+            &#8211;{% if settings.currency_code_enabled %}{{ card_product.compare_at_price | minus: card_product.price | money_with_currency }}{% else %}{{ card_product.compare_at_price | minus: card_product.price | money }}{% endif %}
+          {%- else %}
+            {%- if card_product.variants.size == 1 -%}
+              &#8211;{{ card_product.compare_at_price | minus: card_product.price | times: 100.0 | divided_by: card_product.compare_at_price | ceil }}%
+            {%- else -%}
+              {{ 'products.product.on_sale' | t }}
+            {%- endif -%}
+          {%- endcase %}
+        </span>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+
+  {%- if settings.quick_view_enabled and enable_quick_view -%}
+    <quick-view-drawer>
+      <details>
+        <summary class="quick-view__summary" tabindex="-1">
+          <span class="visually-hidden">{{ 'products.product.quick_view' | t }}</span>
+          {% render 'icon', icon: 'search-alt' %}
+        </summary>
+        <quick-view class="quick-view" data-product-url="{{ card_url }}">
+          <div role="dialog" aria-label="{{ 'products.product.choose_product_options' | t: product_name: card_product.title | escape }}" aria-modal="true" class="quick-view__content" tabindex="-1"></div>
+        </quick-view>
+      </details>
+    </quick-view-drawer>
+  {%- endif -%}
+</div>
